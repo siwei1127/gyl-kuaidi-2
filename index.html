@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>快递对账管理</title>
+    <link rel="stylesheet" href="styles.css" />
+    <script
+      src="https://cdn.jsdelivr.net/npm/xlsx@latest/dist/xlsx.full.min.js"
+      defer
+    ></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body>
+    <div class="app">
+      <header class="app-header">
+        <div class="brand">
+          <div class="brand-title">快递对账管理</div>
+          <div class="brand-subtitle">财务对账看板</div>
+        </div>
+        <nav class="nav">
+          <button class="nav-btn is-active" data-page="batches">
+            对账批次页
+          </button>
+          <button class="nav-btn" data-page="exceptions">异常处理工作台</button>
+          <button class="nav-btn" data-page="rules">计费标准管理</button>
+        </nav>
+        <div class="header-meta">
+          <div class="meta-label">当前月份</div>
+          <div class="meta-value" id="current-month">2026-02</div>
+        </div>
+      </header>
+
+      <main class="app-main">
+        <section id="page-batches" class="page is-active">
+          <div class="page-title">
+            <div>
+              <h1>对账批次</h1>
+              <p>管理每月快递账单批次并查看汇总差异</p>
+            </div>
+            <div class="page-hint">
+              支持单 Sheet Excel 导入，自动计算并标记异常订单
+            </div>
+          </div>
+
+          <div class="toolbar">
+            <div class="toolbar-group">
+              <input
+                id="batch-name-input"
+                class="input"
+                type="text"
+                placeholder="批次名称"
+              />
+              <select id="batch-courier-select" class="select"></select>
+              <button id="btn-new-batch" class="btn primary">新建批次</button>
+            </div>
+            <div class="toolbar-group">
+              <select id="import-courier-select" class="select"></select>
+              <label class="btn ghost file-button">
+                导入 Excel
+                <input
+                  id="file-import"
+                  type="file"
+                  accept=".xlsx,.xls,.csv"
+                />
+              </label>
+            </div>
+            <div class="toolbar-group">
+              <select id="archive-batch-select" class="select"></select>
+              <button id="btn-archive-selected" class="btn danger" disabled>
+                归档
+              </button>
+            </div>
+          </div>
+
+          <div class="card-grid" id="batch-cards"></div>
+
+          <div class="stats-bar" id="batch-stats"></div>
+        </section>
+
+        <section id="page-exceptions" class="page">
+          <div class="page-title">
+            <div>
+              <h1>异常处理工作台</h1>
+              <p>集中处理异常订单并记录对账结论</p>
+            </div>
+            <div class="page-hint">默认仅展示待处理订单</div>
+          </div>
+
+          <div class="filter-bar">
+            <div class="field">
+              <label>快递公司</label>
+              <select id="filter-courier" class="select"></select>
+            </div>
+            <div class="field">
+              <label>异常类型</label>
+              <select id="filter-exception" class="select"></select>
+            </div>
+            <div class="field range">
+              <label>差额范围</label>
+              <input
+                id="filter-min"
+                class="input"
+                type="number"
+                placeholder="最小差额"
+              />
+              <span class="range-sep">~</span>
+              <input
+                id="filter-max"
+                class="input"
+                type="number"
+                placeholder="最大差额"
+              />
+            </div>
+            <label class="checkbox">
+              <input id="filter-pending" type="checkbox" checked />
+              仅看待处理
+            </label>
+            <button id="btn-export" class="btn primary">导出 Excel</button>
+          </div>
+
+          <div class="bulk-bar">
+            <label class="checkbox">
+              <input id="bulk-select-all" type="checkbox" />
+              全选
+            </label>
+            <select id="bulk-conclusion" class="select">
+              <option value="">批量对账结论</option>
+              <option value="已确认">已确认</option>
+              <option value="需补收">需补收</option>
+              <option value="需退款">需退款</option>
+              <option value="退回核查">退回核查</option>
+              <option value="待处理">待处理</option>
+            </select>
+            <input
+              id="bulk-remark"
+              class="input"
+              type="text"
+              placeholder="批量处理备注"
+            />
+            <button id="btn-bulk-apply" class="btn ghost">批量修改</button>
+          </div>
+
+          <div class="table-wrapper">
+            <table class="data-table" id="exceptions-table">
+              <thead>
+                <tr>
+                  <th></th>
+                  <th>批次</th>
+                  <th>运单号</th>
+                  <th>快递公司</th>
+                  <th>账单费用</th>
+                  <th>系统费用</th>
+                  <th>差额</th>
+                  <th>异常类型</th>
+                  <th>对账结论</th>
+                  <th>处理备注</th>
+                  <th>状态</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+            <div class="table-empty" id="exceptions-empty">
+              暂无异常订单
+            </div>
+          </div>
+        </section>
+
+        <section id="page-rules" class="page">
+          <div class="page-title">
+            <div>
+              <h1>计费标准管理</h1>
+              <p>维护各快递公司计费规则</p>
+            </div>
+            <div class="page-hint">数值字段右对齐，容忍阈值支持滑块调整</div>
+          </div>
+
+          <div class="rule-layout">
+            <aside class="rule-list">
+              <div class="rule-list-header">
+                <input
+                  id="rule-search"
+                  class="input"
+                  type="search"
+                  placeholder="搜索快递公司"
+                />
+                <label class="checkbox">
+                  <input id="rule-active-only" type="checkbox" />
+                  仅看启用
+                </label>
+                <button id="btn-rule-copy" class="btn ghost">快速复制</button>
+              </div>
+              <ul id="rule-items" class="rule-items"></ul>
+            </aside>
+
+            <div class="rule-form">
+              <form id="rule-form">
+                <div class="form-header">
+                  <h2>计费规则</h2>
+                  <label class="checkbox">
+                    <input id="rule-active" type="checkbox" />
+                    启用
+                  </label>
+                </div>
+                <div class="form-grid">
+                  <label>
+                    快递公司
+                    <input id="rule-courier" class="input" type="text" />
+                  </label>
+                  <label>
+                    首重(kg)
+                    <input
+                      id="rule-base-weight"
+                      class="input numeric"
+                      type="number"
+                      step="0.1"
+                    />
+                  </label>
+                  <label>
+                    首重价格
+                    <input
+                      id="rule-base-price"
+                      class="input numeric"
+                      type="number"
+                      step="0.01"
+                    />
+                  </label>
+                  <label>
+                    续重单位(kg)
+                    <input
+                      id="rule-add-weight"
+                      class="input numeric"
+                      type="number"
+                      step="0.1"
+                    />
+                  </label>
+                  <label>
+                    续重价格
+                    <input
+                      id="rule-add-price"
+                      class="input numeric"
+                      type="number"
+                      step="0.01"
+                    />
+                  </label>
+                  <label>
+                    纸箱费
+                    <input
+                      id="rule-box-fee"
+                      class="input numeric"
+                      type="number"
+                      step="0.01"
+                    />
+                  </label>
+                  <label>
+                    纸袋费
+                    <input
+                      id="rule-bag-fee"
+                      class="input numeric"
+                      type="number"
+                      step="0.01"
+                    />
+                  </label>
+                  <label>
+                    其他包装费
+                    <input
+                      id="rule-other-fee"
+                      class="input numeric"
+                      type="number"
+                      step="0.01"
+                    />
+                  </label>
+                  <label class="tolerance">
+                    容忍阈值
+                    <input
+                      id="rule-tolerance"
+                      class="slider"
+                      type="range"
+                      min="0"
+                      max="10"
+                      step="0.1"
+                    />
+                    <span id="rule-tolerance-value">0.0</span>
+                  </label>
+                </div>
+                <div class="form-actions">
+                  <button id="btn-rule-save" class="btn primary" type="submit">
+                    保存
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <div id="toast" class="toast"></div>
+  </body>
+</html>
