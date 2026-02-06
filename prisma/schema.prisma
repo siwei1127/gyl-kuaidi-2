@@ -1,0 +1,103 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model CourierCompany {
+  id      String @id @default(cuid())
+  name    String @unique
+  batches ReconcileBatch[]
+  rules   BillingRule[]
+}
+
+model BillingRule {
+  id              String          @id @default(cuid())
+  companyId       String
+  company         CourierCompany  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  enabled         Boolean         @default(true)
+
+  firstWeightKg   Float           @default(1)
+  firstPriceCents Int
+  stepWeightKg    Float           @default(1)
+  stepPriceCents  Int
+
+  bagFeeCents     Int             @default(0)
+  boxFeeCents     Int             @default(0)
+
+  toleranceCents  Int             @default(0)
+
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  @@index([companyId, enabled])
+}
+
+model ReconcileBatch {
+  id         String         @id @default(cuid())
+  name       String
+  billMonth  String
+  companyId  String
+  company    CourierCompany @relation(fields: [companyId], references: [id])
+  status     BatchStatus    @default(OPEN)
+  archivedAt DateTime?
+  createdAt  DateTime       @default(now())
+
+  orders     ReconcileOrder[]
+
+  @@index([billMonth])
+  @@index([companyId, billMonth])
+}
+
+model ReconcileOrder {
+  id              String              @id @default(cuid())
+  batchId         String
+  batch           ReconcileBatch      @relation(fields: [batchId], references: [id], onDelete: Cascade)
+
+  trackingNo      String
+  billedWeightKg  Float?
+  billedTotalCents Int
+
+  systemTotalCents Int
+  diffCents        Int
+
+  abnormalType    AbnormalType?
+  status          OrderStatus         @default(NORMAL)
+
+  conclusion      ReconcileConclusion?
+  remark          String?
+
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  @@index([batchId])
+  @@index([trackingNo])
+  @@index([status])
+  @@index([abnormalType])
+}
+
+enum BatchStatus {
+  OPEN
+  ARCHIVED
+}
+
+enum OrderStatus {
+  NORMAL
+  PENDING
+  RESOLVED
+}
+
+enum AbnormalType {
+  DIFF_OVER_TOLERANCE
+  MISSING_RULE
+  MISSING_DATA
+}
+
+enum ReconcileConclusion {
+  PAYABLE_ADJUSTED
+  NEED_SUPPLIER_REFUND
+  ACCEPTED
+}
